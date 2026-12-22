@@ -1,31 +1,59 @@
 import { useQuery } from "@tanstack/react-query";
-import { ArrowUpRight, Banknote, ChevronRight, CircleAlert, ShieldCheck, TrendingUp, WalletCards } from "lucide-react";
 import { Link, Navigate } from "react-router-dom";
 
 import AppShell from "@/components/AppShell";
-import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { apiGet } from "@/lib/api";
-import { formatINR, SAMPLE_PROFILE_RESPONSE } from "@/lib/sampleData";
-import type { Plan, ProfileResponse } from "@/lib/types";
 import { useAuth } from "@/lib/auth";
 import { useI18n } from "@/lib/i18n";
+import { pillDark, pillLight, pillSoft } from "@/lib/pill";
+import { buildSafetySteps, formatShortINR, getInvestmentBlock, type SafetyStep } from "@/lib/safetySteps";
+import { SAMPLE_PROFILE_RESPONSE } from "@/lib/sampleData";
+import type { Plan, ProfileResponse } from "@/lib/types";
 
-function Metric({ label, value, note, icon: Icon, testId }: { label: string; value: string; note: string; icon: typeof ShieldCheck; testId: string }) {
+// The server words the score in English; map it to a translated sentence.
+const scoreSentences: Record<string, string> = {
+  "Strong foundation": "scoreStrong",
+  "Needs attention": "scoreAttention",
+  "Protection gap": "scoreGap",
+};
+
+const stepNames = { emergency: "stepEmergency", term: "stepTerm", health: "stepHealth" };
+const investTexts = { emergency: "investEmergency", insurance: "investInsurance", ready: "investReady" };
+const crore = (value: number) => `₹${value.toFixed(2)} Cr`;
+const sectionTitle = "text-[28px] font-bold leading-tight tracking-[-0.03em] sm:text-[32px]";
+
+function StepCard({ step, index, months }: { step: SafetyStep; index: number; months: number }) {
+  const { t } = useI18n();
+  const emergency = step.key === "emergency";
+  const color = step.done ? "#0d7a5f" : emergency ? "#a16207" : "#b42318";
+
+  let headline = t("stepDone");
+  let detail: string;
+  if (emergency) {
+    if (!step.done) headline = formatShortINR(step.gap);
+    detail = t(step.done ? "emergencyDone" : "emergencyShort", { held: formatShortINR(step.held), target: formatShortINR(step.target), months });
+  } else {
+    const format = step.key === "term" ? crore : (value: number) => formatShortINR(value * 100_000);
+    const gap = step.key === "term" ? formatShortINR(step.gap * 10_000_000) : format(step.gap);
+    if (!step.done) headline = t("coverGap", { amount: gap });
+    detail = t("coverDetail", { held: format(step.held), target: format(step.target) });
+  }
+
   return (
-    <Card className="border-[#e4e1d8] bg-white shadow-none transition-transform hover:-translate-y-0.5" data-testid={testId}>
-      <CardContent className="p-5">
-        <div className="flex items-center justify-between text-[#8a8f99]"><span className="text-[10px] font-bold uppercase tracking-[0.16em]" data-testid={`${testId}-label`}>{label}</span><Icon className="size-4" /></div>
-        <p className="mt-5 font-mono text-2xl font-bold tabular-nums tracking-tight text-[#17181c]" data-testid={`${testId}-value`}>{value}</p>
-        <p className="mt-2 text-xs leading-5 text-[#8a8f99]" data-testid={`${testId}-note`}>{note}</p>
-      </CardContent>
-    </Card>
+    <article className="flex min-w-0 flex-col rounded-3xl bg-[#f5f5f5] p-5 sm:p-7" data-testid={`dashboard-step-${step.key}`}>
+      <h3 className="text-[13px] font-semibold text-[#555555]">{index + 1}. {t(stepNames[step.key])}</h3>
+      <p className="mt-4 text-[40px] font-bold leading-tight tracking-[-0.03em]" style={{ color: step.done ? color : emergency ? "#141414" : color }} data-testid={`dashboard-step-${step.key}-headline`}>{headline}</p>
+      <p className="mt-3 text-[15px] leading-6 text-[#555555]">{detail}</p>
+      <div className="mt-4 h-2 overflow-hidden rounded-full bg-[#e2e2e2]" role="progressbar" aria-label={t(stepNames[step.key])} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(step.pct)}>
+        <div className="h-full rounded-full" style={{ width: `${step.pct}%`, backgroundColor: color }} />
+      </div>
+      <div className="mt-auto pt-4">
+        {emergency
+          ? <a href="#money" className={`${pillDark} w-full text-sm`}>{t("seeBudget")}</a>
+          : <Link to="/insurance" className={`${pillDark} w-full text-sm`} data-testid={`dashboard-review-insurance-${step.key}`}>{t("reviewInsurance")}</Link>}
+      </div>
+    </article>
   );
-}
-
-function KpiMetric({ label, value, rupeeDetail, formula, benchmark, testId }: { label: string; value: string; rupeeDetail: string; formula: string; benchmark?: string; testId: string }) {
-  return <Card className="border-[#e4e1d8] bg-white shadow-none" data-testid={testId}><CardContent className="p-5"><p className="text-[10px] font-bold uppercase tracking-[0.14em] text-[#8a8f99]" data-testid={`${testId}-label`}>{label}</p><p className="mt-4 font-mono text-2xl font-bold tabular-nums text-[#17181c]" data-testid={`${testId}-value`}>{value}</p><p className="mt-2 text-xs font-semibold text-[#5c5f66]" data-testid={`${testId}-rupee-detail`}>{rupeeDetail}</p><p className="mt-4 border-t border-[#f1efe9] pt-3 font-mono text-[10px] leading-4 text-[#8a8f99]" data-testid={`${testId}-formula`}>{formula}</p>{benchmark && <p className="mt-2 text-[10px] leading-4 text-[#a16207]" data-testid={`${testId}-benchmark`}>{benchmark}</p>}</CardContent></Card>;
 }
 
 export default function Dashboard() {
@@ -34,93 +62,112 @@ export default function Dashboard() {
   const query = useQuery({ queryKey: ["profile"], queryFn: () => apiGet<ProfileResponse>("/profile"), retry: false });
   const plansQuery = useQuery({ queryKey: ["plans"], queryFn: () => apiGet<Plan[]>("/plans"), retry: false });
   if (user && user.role !== "admin" && !user.profile_complete) return <Navigate to="/" replace />;
-  const response = query.data ?? SAMPLE_PROFILE_RESPONSE;
-  const { profile, analysis } = response;
-  const isSample = !query.data;
-  const scoreDegrees = Math.max(0, Math.min(100, analysis.protection_score)) * 3.6;
-  const annualCashflow = analysis.annual_surplus_before_protection;
-  const uncoveredLiabilities = Math.max(0, analysis.total_liabilities - (profile.existing_term_cover_crore * 10_000_000));
-  const publishedPlanCount = plansQuery.data?.length ?? 0;
-  const categories = [
-    { label: "Living costs", value: analysis.annual_expenses, color: "bg-[#c8c4b7]" },
-    { label: "EMIs & debt", value: analysis.annual_emi, color: "bg-[#d97706]" },
-    { label: "Protection budget", value: analysis.annual_insurance_budget, color: "bg-[#0d7a5f]" },
-    { label: "Investable surplus", value: analysis.investable_surplus, color: "bg-[#2563eb]" },
+  if (query.isPending) {
+    return (
+      <AppShell>
+        <p role="status" className="px-4 py-24 text-center text-[#6b6b6b]" data-testid="dashboard-loading">{t("loading")}</p>
+      </AppShell>
+    );
+  }
+
+  const { profile, analysis } = query.data ?? SAMPLE_PROFILE_RESPONSE;
+  const steps = buildSafetySteps(profile, analysis);
+  const openSteps = steps.filter((step) => !step.done).length;
+  const insuranceGap = steps.some((step) => step.key !== "emergency" && !step.done);
+  const investText = investTexts[getInvestmentBlock(analysis) ?? "ready"];
+  const planCount = plansQuery.data?.length ?? 0;
+  const scoreSentence = scoreSentences[analysis.score_label];
+  const money = [
+    { key: "moneyLiving", value: analysis.annual_expenses, color: "#bdbdbd" },
+    { key: "moneyEmi", value: analysis.annual_emi, color: "#666666" },
+    { key: "moneyProtection", value: analysis.annual_insurance_budget, color: "#0d7a5f" },
+    { key: "moneySurplus", value: analysis.investable_surplus, color: "#141414" },
+  ];
+  const { kpis } = analysis;
+  const figures = [
+    { id: "emergency-coverage", label: "emergencyCoverage", value: `${kpis.emergency_coverage_pct.toFixed(1)}%`, formula: "calcEmergency" },
+    { id: "runway-months", label: "runwayMonths", value: t("monthsValue", { n: kpis.runway_months.toFixed(1) }), formula: "calcRunway" },
+    { id: "term-adequacy", label: "termAdequacy", value: `${kpis.term_cover_adequacy_pct.toFixed(1)}%`, formula: "calcTerm" },
+    { id: "health-adequacy", label: "healthAdequacy", value: `${kpis.health_cover_adequacy_pct.toFixed(1)}%`, formula: "calcHealth" },
+    { id: "savings-rate", label: "savingsRate", value: `${kpis.savings_rate_pct.toFixed(1)}%`, formula: "calcSavings" },
+    { id: "debt-to-income", label: "debtToIncome", value: `${kpis.debt_to_income_pct.toFixed(1)}%`, formula: "calcDebt" },
+    { id: "cover-liabilities", label: "coverLiabilities", value: `${kpis.cover_to_liabilities_ratio.toFixed(2)}×`, formula: "calcCover" },
+    { id: "liabilities-income", label: "liabilitiesIncome", value: `${kpis.liabilities_to_income_multiple.toFixed(2)}×`, formula: "calcLiabilities" },
   ];
 
   return (
-    <AppShell>
-      <section className="mx-auto max-w-7xl px-4 pb-12 pt-10 sm:px-6 lg:px-8 lg:pt-14">
-        <div className="flex flex-col justify-between gap-6 border-b border-[#e4e1d8] pb-8 sm:flex-row sm:items-end">
-          <div data-testid="dashboard-header-copy">
-            <div className="mb-4 flex items-center gap-2"><Badge variant="outline" className="border-[#d7ebe4] bg-[#eaf6f1] text-[#0d7a5f]" data-testid="dashboard-status-badge">{isSample ? "Sample benchmark" : "Profile analysed"}</Badge><span className="text-xs text-[#8a8f99]" data-testid="dashboard-last-updated">India / INR · rule-based view</span></div>
-            <h1 className="font-heading text-4xl font-bold tracking-[-0.04em] text-[#17181c] sm:text-5xl" data-testid="dashboard-heading">{t("greeting")}, {profile.full_name || "there"}.</h1>
-            <p className="mt-3 max-w-2xl text-sm leading-6 text-[#5c5f66]" data-testid="dashboard-subheading">{t("dashboardDescription")}</p>
-          </div>
-          <Link to="/insurance" className="inline-flex items-center justify-center gap-2 rounded-lg bg-[#17181c] px-4 py-2.5 text-sm font-semibold text-white transition-transform hover:-translate-y-0.5" data-testid="dashboard-review-insurance-link">{t("reviewInsurance")} <ArrowUpRight className="size-4" /></Link>
-        </div>
+    <AppShell footer={<div data-testid="dashboard-formula-card"><p data-testid="dashboard-formula-copy">{analysis.formula_notes.join(" ")}</p><p data-testid="dashboard-disclaimer">{analysis.disclaimer}</p></div>}>
+      <div className="mx-auto max-w-[1200px] px-4 pb-10 pt-6 [overflow-wrap:anywhere] sm:px-6">
+        {!query.data && (
+          <p role="alert" className="rounded-2xl bg-[#fef6df] px-5 py-3 text-sm leading-6 text-[#6b4400]" data-testid="dashboard-sample-warning">
+            <strong>{t("sampleTitle")}</strong> {t("sampleBody")}
+          </p>
+        )}
 
-        <div className="mt-8 grid gap-4 sm:grid-cols-3">
-          <Metric label={t("protectionScore")} value={`${analysis.protection_score}/100`} note={analysis.score_label} icon={ShieldCheck} testId="dashboard-protection-score-card" />
-          <Metric label={t("termGap")} value={`₹${analysis.term_gap_crore.toFixed(2)} Cr`} note={`Recommended ${analysis.recommended_term_cover_crore.toFixed(2)} Cr`} icon={WalletCards} testId="dashboard-term-gap-metric" />
-          <Metric label={t("healthGap")} value={`₹${analysis.health_gap_lakh.toFixed(1)} L`} note={`Floater target ${analysis.recommended_health_cover_lakh} L`} icon={CircleAlert} testId="dashboard-health-gap-metric" />
-        </div>
-
-        <div className="mt-8 grid gap-6 lg:grid-cols-[0.8fr_1.2fr]">
-          <Card className="border-[#e4e1d8] bg-[#17181c] text-white shadow-none" data-testid="dashboard-protection-score-panel">
-            <CardContent className="flex min-h-[290px] flex-col justify-between p-6 sm:p-8">
-              <div className="flex items-start justify-between"><div><p className="text-[10px] font-bold uppercase tracking-[0.18em] text-[#a8d9c8]" data-testid="dashboard-score-label">Family safety snapshot</p><h2 className="mt-3 font-heading text-2xl font-semibold" data-testid="dashboard-score-title">Protection before performance.</h2></div><ShieldCheck className="size-5 text-[#a8d9c8]" /></div>
-              <div className="mt-8 flex items-center gap-6"><div className="relative flex size-32 items-center justify-center rounded-full" style={{ background: `conic-gradient(#10b981 ${scoreDegrees}deg, #323840 ${scoreDegrees}deg)` }} data-testid="dashboard-score-ring"><div className="flex size-24 flex-col items-center justify-center rounded-full bg-[#17181c]"><span className="font-mono text-3xl font-bold" data-testid="dashboard-score-number">{analysis.protection_score}</span><span className="text-[10px] uppercase tracking-widest text-white/45">out of 100</span></div></div><div className="max-w-[180px] text-sm leading-6 text-white/60" data-testid="dashboard-score-explanation">Your score rises when cover, liquidity and debt protection work together — not just when savings are high.</div></div>
-              <div className="mt-8 flex items-center gap-2 text-xs text-white/50" data-testid="dashboard-score-footnote"><span className="size-2 rounded-full bg-[#10b981]" /> Calculated from 3 protection pillars</div>
-            </CardContent>
-          </Card>
-
-          <Card className="border-[#e4e1d8] bg-white shadow-none" data-testid="dashboard-cashflow-card">
-            <CardHeader className="p-6 pb-3 sm:p-8 sm:pb-4"><div className="flex items-center justify-between"><div><p className="text-[10px] font-bold uppercase tracking-[0.16em] text-[#8a8f99]" data-testid="dashboard-cashflow-eyebrow">Annual cashflow</p><CardTitle className="mt-2 text-2xl font-semibold text-[#17181c]" data-testid="dashboard-cashflow-title">Where every rupee goes</CardTitle></div><Banknote className="size-5 text-[#0d7a5f]" /></div></CardHeader>
-            <CardContent className="p-6 pt-3 sm:p-8 sm:pt-4"><div className="flex items-end justify-between border-b border-[#f1efe9] pb-5"><div><p className="text-xs text-[#8a8f99]">Household income</p><p className="mt-1 font-mono text-2xl font-bold text-[#17181c]" data-testid="dashboard-household-income">{formatINR(analysis.annual_household_income, true)}<span className="ml-1 text-xs font-sans font-normal text-[#8a8f99]">/ year</span></p></div><Badge variant="secondary" className="bg-[#eaf6f1] text-[#0d7a5f]" data-testid="dashboard-cashflow-surplus-badge">{formatINR(annualCashflow, true)} before protection</Badge></div><div className="mt-6 space-y-4">{categories.map((item) => <div key={item.label} data-testid={`dashboard-cashflow-${item.label.toLowerCase().replaceAll(" ", "-")}`}><div className="mb-2 flex justify-between text-xs"><span className="flex items-center gap-2 text-[#5c5f66]"><span className={`size-2 rounded-full ${item.color}`} />{item.label}</span><span className="font-mono font-semibold text-[#17181c]">{formatINR(item.value, true)}</span></div><div className="h-2 overflow-hidden rounded-full bg-[#f1efe9]"><div className={`h-full rounded-full ${item.color}`} style={{ width: `${Math.max(6, Math.min(100, (item.value / Math.max(annualCashflow, 1)) * 100))}%` }} /></div></div>)}</div></CardContent>
-          </Card>
-        </div>
-
-        <section className="mt-6" data-testid="dashboard-next-steps-section">
-          <div><p className="text-[10px] font-bold uppercase tracking-[0.16em] text-[#8a8f99]">What to do next</p><h2 className="mt-2 font-heading text-2xl font-semibold text-[#17181c]" data-testid="dashboard-next-steps-title">Protect, then invest — in that order.</h2></div>
-          <div className="mt-5 grid gap-6 lg:grid-cols-2">
-            <Card className="border-[#e4e1d8] bg-[#fff9ef] shadow-none" data-testid="dashboard-investments-link-card">
-              <CardHeader className="p-6 pb-2"><div className="flex items-center justify-between"><div><p className="text-[10px] font-bold uppercase tracking-[0.16em] text-[#a16207]" data-testid="investments-link-eyebrow">Surplus direction</p><CardTitle className="mt-2 text-xl font-semibold text-[#17181c]" data-testid="investments-link-title">Invest what protection leaves behind.</CardTitle></div><TrendingUp className="size-5 text-[#a16207]" /></div></CardHeader>
-              <CardContent className="p-6 pt-3">
-                <p className="text-sm leading-6 text-[#5c5f66]">See how your monthly surplus could be split across large, mid and small cap, debt and gold, then browse real funds for each slice.</p>
-                <Link to="/investments" className="mt-5 flex items-center justify-between rounded-lg border border-[#eddcbb] bg-white px-4 py-3 text-xs font-semibold text-[#a16207] transition-colors hover:border-[#a16207]" data-testid="dashboard-investments-link">Open investments<ChevronRight className="size-3.5" /></Link>
-              </CardContent>
-            </Card>
-            <Card className="border-[#e4e1d8] bg-white shadow-none" data-testid="dashboard-insurance-status-card">
-              <CardHeader className="p-6 pb-2"><div className="flex items-center justify-between"><div><p className="text-[10px] font-bold uppercase tracking-[0.16em] text-[#8a8f99]" data-testid="insurance-status-eyebrow">Protection coverage</p><CardTitle className="mt-2 text-xl font-semibold text-[#17181c]" data-testid="insurance-status-title">Where your cover stands.</CardTitle></div><ShieldCheck className="size-5 text-[#0d7a5f]" /></div></CardHeader>
-              <CardContent className="space-y-4 p-6 pt-3">
-                <div className="flex items-center justify-between border-b border-[#f1efe9] pb-3" data-testid="insurance-status-term-row"><div><p className="text-xs font-semibold text-[#17181c]">Term cover</p><p className="mt-1 text-[11px] text-[#8a8f99]">{profile.existing_term_cover_crore.toFixed(2)} Cr held → {analysis.recommended_term_cover_crore.toFixed(2)} Cr recommended</p></div><span className="font-mono text-sm font-bold text-[#d97706]" data-testid="insurance-status-term-gap">{analysis.term_gap_crore.toFixed(2)} Cr gap</span></div>
-                <div className="flex items-center justify-between border-b border-[#f1efe9] pb-3" data-testid="insurance-status-health-row"><div><p className="text-xs font-semibold text-[#17181c]">Health cover</p><p className="mt-1 text-[11px] text-[#8a8f99]">{profile.current_health_cover_lakh} L held → {analysis.recommended_health_cover_lakh} L recommended</p></div><span className="font-mono text-sm font-bold text-[#d97706]" data-testid="insurance-status-health-gap">{analysis.health_gap_lakh} L gap</span></div>
-                <div className="flex items-center justify-between" data-testid="insurance-status-budget-row"><p className="text-xs font-semibold text-[#17181c]">Annual premium to close both gaps</p><span className="font-mono text-sm font-bold text-[#17181c]" data-testid="insurance-status-budget">{formatINR(analysis.annual_insurance_budget, true)}/yr</span></div>
-                <Link to="/insurance" className="mt-2 flex items-center justify-between rounded-lg border border-[#e4e1d8] px-4 py-3 text-xs font-semibold text-[#0d7a5f] transition-colors hover:border-[#0d7a5f] hover:bg-[#f8fbf9]" data-testid="insurance-status-plans-link">{publishedPlanCount > 0 ? `Compare ${publishedPlanCount} published plan${publishedPlanCount === 1 ? "" : "s"}` : "No plans published yet — browse insurance"}<ChevronRight className="size-3.5" /></Link>
-              </CardContent>
-            </Card>
+        <section className="mx-auto flex max-w-3xl flex-col items-center pb-16 pt-10 text-center" data-testid="dashboard-header-copy">
+          <p className="text-sm font-semibold text-[#6b6b6b]" data-testid="dashboard-greeting">{t("greeting")}, {profile.full_name.split(" ")[0]}</p>
+          <h1 className="mt-4 text-4xl font-bold leading-[1.15] tracking-[-0.04em] sm:text-6xl" data-testid="dashboard-heading">{t("scoreHeadline", { score: analysis.protection_score })}</h1>
+          <p className="mt-5 max-w-lg text-[17px] leading-7 text-[#6b6b6b]" data-testid="dashboard-subheading">
+            {t("outOf100")} {scoreSentence && t(scoreSentence)} {t(openSteps === 0 ? "stepsNone" : openSteps === 1 ? "stepsOne" : "stepsMany", { n: openSteps })}
+          </p>
+          <div className="mt-6 flex flex-wrap justify-center gap-3">
+            <a href="#next" className={pillDark}>{t("seeNext")}</a>
+            <a href="#money" className={pillSoft}>{t("seeMoney")}</a>
           </div>
         </section>
 
-        <section className="mt-10" data-testid="dashboard-profile-kpi-section">
-          <div className="flex flex-col justify-between gap-2 sm:flex-row sm:items-end"><div><p className="text-[10px] font-bold uppercase tracking-[0.16em] text-[#0d7a5f]">Financial profile</p><h2 className="mt-2 font-heading text-2xl font-semibold text-[#17181c]" data-testid="dashboard-profile-kpi-title">{t("profileKpis")}</h2></div><p className="max-w-md text-xs leading-5 text-[#8a8f99]" data-testid="dashboard-profile-kpi-neutral-note">{t("kpiNeutralNote")}</p></div>
-          <div className="mt-5 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-            <KpiMetric label={t("emergencyCoverage")} value={`${analysis.kpis.emergency_coverage_pct.toFixed(1)}%`} rupeeDetail={`${formatINR(analysis.emergency_gap)} gap to 6-month fund`} formula="emergency savings ÷ (6 × monthly expenses) × 100" testId="kpi-emergency-coverage" />
-            <KpiMetric label={t("runwayMonths")} value={`${analysis.kpis.runway_months.toFixed(1)} months`} rupeeDetail={`${formatINR(profile.emergency_savings)} liquid savings`} formula="emergency savings ÷ monthly expenses" testId="kpi-runway-months" />
-            <KpiMetric label={t("termAdequacy")} value={`${analysis.kpis.term_cover_adequacy_pct.toFixed(1)}%`} rupeeDetail={`₹${analysis.term_gap_crore.toFixed(2)} Cr cover gap`} formula="existing term cover ÷ recommended term cover × 100" testId="kpi-term-adequacy" />
-            <KpiMetric label={t("healthAdequacy")} value={`${analysis.kpis.health_cover_adequacy_pct.toFixed(1)}%`} rupeeDetail={`₹${analysis.health_gap_lakh.toFixed(1)} L cover gap`} formula="existing health cover ÷ recommended health cover × 100" testId="kpi-health-adequacy" />
-            <KpiMetric label={t("savingsRate")} value={`${analysis.kpis.savings_rate_pct.toFixed(1)}%`} rupeeDetail={`${formatINR(analysis.annual_surplus_before_protection)} annual cash surplus`} formula="(income − expenses − EMI) ÷ income × 100" testId="kpi-savings-rate" />
-            <KpiMetric label={t("debtToIncome")} value={`${analysis.kpis.debt_to_income_pct.toFixed(1)}%`} rupeeDetail={`${formatINR(profile.monthly_emi)} monthly EMI`} formula="monthly EMI ÷ monthly household income × 100" benchmark={t("illustrativeThreshold")} testId="kpi-debt-to-income" />
-            <KpiMetric label={t("coverLiabilities")} value={`${analysis.kpis.cover_to_liabilities_ratio.toFixed(2)}×`} rupeeDetail={`${formatINR(uncoveredLiabilities)} liabilities beyond cover`} formula="existing term cover ÷ total liabilities" testId="kpi-cover-liabilities" />
-            <KpiMetric label={t("liabilitiesIncome")} value={`${analysis.kpis.liabilities_to_income_multiple.toFixed(2)}×`} rupeeDetail={`${formatINR(analysis.total_liabilities)} total liabilities`} formula="total liabilities ÷ annual household income" testId="kpi-liabilities-income" />
+        <section id="next" className="scroll-mt-28" data-testid="dashboard-next-steps-section">
+          <h2 className={sectionTitle} data-testid="dashboard-next-steps-title">{t("nextTitle")}</h2>
+          <div className="mt-5 grid gap-5 lg:grid-cols-3">
+            {steps.map((step, index) => <StepCard key={step.key} step={step} index={index} months={analysis.emergency_months} />)}
+          </div>
+          <div className="mt-5 flex flex-wrap items-center justify-between gap-x-6 text-sm text-[#6b6b6b]">
+            {insuranceGap && <p data-testid="dashboard-premium">{t("premiumLine")} <strong className="text-[#141414]">{t("perYear", { amount: formatShortINR(analysis.annual_insurance_budget) })}</strong></p>}
+            <Link to="/insurance" className="flex min-h-11 items-center font-semibold text-[#141414] underline underline-offset-4" data-testid="insurance-status-plans-link">
+              {t(planCount === 0 ? "plansNone" : planCount === 1 ? "plansOne" : "plansMany", { n: planCount })}
+            </Link>
           </div>
         </section>
 
-        <Card className="mt-6 border-[#eadcc8] bg-[#fffdf9] shadow-none" data-testid="dashboard-formula-card">
-          <CardContent className="flex flex-col gap-5 p-6 sm:flex-row sm:items-center sm:justify-between sm:p-8"><div><div className="flex items-center gap-2"><CircleAlert className="size-4 text-[#d97706]" /><p className="text-sm font-semibold text-[#17181c]" data-testid="dashboard-formula-title">Transparent by design</p></div><p className="mt-2 max-w-3xl text-xs leading-5 text-[#8a8f99]" data-testid="dashboard-formula-copy">{analysis.formula_notes.join(" ")}</p></div><Button variant="outline" className="shrink-0 border-[#d9c9ad] bg-white" onClick={() => window.alert(analysis.disclaimer)} data-testid="dashboard-disclaimer-button">Read disclaimer</Button></CardContent>
-        </Card>
-      </section>
+        <section id="money" className="scroll-mt-28 pt-14" data-testid="dashboard-cashflow-card">
+          <h2 className={sectionTitle} data-testid="dashboard-cashflow-title">{t("moneyTitle")}</h2>
+          <p className="mt-2 text-[15px] text-[#6b6b6b]" data-testid="dashboard-household-income">{t("incomeLine", { amount: formatShortINR(analysis.annual_household_income) })}</p>
+          <div className="mt-4 rounded-3xl border border-[#ececec] p-4 sm:p-7">
+            <div className="flex h-7 gap-[3px] overflow-hidden rounded-full" aria-hidden="true">
+              {money.filter((part) => part.value > 0).map((part) => <div key={part.key} style={{ flex: `${part.value} 1 0`, backgroundColor: part.color }} />)}
+            </div>
+            <dl className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+              {money.map((part) => (
+                <div key={part.key} data-testid={`dashboard-cashflow-${part.key}`}>
+                  <dt className="flex items-center gap-2 text-sm text-[#555555]"><span className="size-2.5 shrink-0 rounded-sm" style={{ backgroundColor: part.color }} />{t(part.key)}</dt>
+                  <dd className="mt-1 text-2xl font-bold tracking-tight">{formatShortINR(part.value)}</dd>
+                </div>
+              ))}
+            </dl>
+          </div>
+          <div className="mt-5 flex flex-col items-start justify-between gap-5 rounded-3xl bg-[#141414] p-6 text-white sm:flex-row sm:items-center sm:p-8" data-testid="dashboard-investments-link-card">
+            <div>
+              <h3 className="text-[22px] font-bold tracking-tight" data-testid="investments-link-title">{t("investTitle")}</h3>
+              <p className="mt-2 text-[15px] leading-6 text-white/75" data-testid="investments-link-copy">{t(investText)}</p>
+            </div>
+            <Link to="/investments" className={`${pillLight} shrink-0`} data-testid="dashboard-investments-link">{t("openInvestments")}</Link>
+          </div>
+        </section>
+
+        <section className="pt-16" data-testid="dashboard-profile-kpi-section">
+          <h2 className={sectionTitle} data-testid="dashboard-profile-kpi-title">{t("numbersTitle")}</h2>
+          <p className="mt-2 text-[15px] text-[#6b6b6b]">{t("numbersNote")}</p>
+          <div className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            {figures.map((figure) => (
+              <div key={figure.id} className="min-w-0 rounded-2xl border border-[#ececec] p-5" data-testid={`kpi-${figure.id}`}>
+                <p className="text-sm font-semibold text-[#555555]">{t(figure.label)}</p>
+                <p className="mt-2 text-[32px] font-bold leading-tight tracking-[-0.02em]" data-testid={`kpi-${figure.id}-value`}>{figure.value}</p>
+                <p className="mt-2 text-[13px] leading-5 text-[#6b6b6b]" data-testid={`kpi-${figure.id}-formula`}>{t(figure.formula)}</p>
+              </div>
+            ))}
+          </div>
+        </section>
+      </div>
     </AppShell>
   );
 }
