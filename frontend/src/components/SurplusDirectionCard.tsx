@@ -1,10 +1,8 @@
 import GoalCheckLines from "@/components/GoalCheckLines";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import type { InvestmentBlock } from "@/lib/safetySteps";
 import { formatINR } from "@/lib/sampleData";
 import type { FamilyProfile, FinancialAnalysis } from "@/lib/types";
-
-// Why the plan says "not yet": the emergency fund comes before insurance premiums, which come before investing.
-export type InvestmentBlock = "emergency" | "insurance" | null;
 
 export default function SurplusDirectionCard({ profile, analysis, block }: { profile: FamilyProfile; analysis: FinancialAnalysis; block: InvestmentBlock }) {
   const monthlyInvestable = analysis.investable_surplus / 12;

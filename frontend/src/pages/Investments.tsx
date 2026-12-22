@@ -3,11 +3,12 @@ import { Navigate } from "react-router-dom";
 
 import AppShell from "@/components/AppShell";
 import FundExplorer from "@/components/FundExplorer";
-import SurplusDirectionCard, { type InvestmentBlock } from "@/components/SurplusDirectionCard";
+import SurplusDirectionCard from "@/components/SurplusDirectionCard";
 import { Badge } from "@/components/ui/badge";
 import { apiGet } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { useI18n } from "@/lib/i18n";
+import { getInvestmentBlock } from "@/lib/safetySteps";
 import { SAMPLE_PROFILE_RESPONSE } from "@/lib/sampleData";
 import type { ProfileResponse } from "@/lib/types";
 
@@ -18,11 +19,7 @@ export default function Investments() {
   if (user && user.role !== "admin" && !user.profile_complete) return <Navigate to="/" replace />;
   const { profile, analysis } = query.data ?? SAMPLE_PROFILE_RESPONSE;
   const isSample = !query.data;
-  const block: InvestmentBlock = analysis.emergency_gap > 0
-    ? "emergency"
-    : analysis.annual_insurance_budget > analysis.annual_surplus_before_protection || analysis.investable_surplus <= 0
-      ? "insurance"
-      : null;
+  const block = getInvestmentBlock(analysis);
 
   return (
     <AppShell>
