@@ -376,3 +376,10 @@ tag `pre-finance-swap`).
   project ever moves toward real users beyond demo/portfolio use (the
   "closed beta with friends/family" milestone named in Section 7) — see
   implementationplanv2.md Sections 0.2 and 7.
+- **2026-12-22** | UI redesign (plan tasks 1–7): public landing page at `/`, rebuilt dashboard and
+  header, white/Inter theme | **why**: match the approved Claude Design canvas | **notes**: `/` is
+  now outside `ProtectedRoute` (`components/RootPage.tsx`); visitors' language lives in
+  `localStorage`, signed-in users keep the account setting; next-step and investment-block rules live
+  in `lib/safetySteps.ts`; dashboard sample figures appear only when the profile request fails.
+  **rejected**: the design's two-button header (a sign-out button was kept beside Account); per-figure
+  rupee detail on the dashboard KPI tiles (still on Account).

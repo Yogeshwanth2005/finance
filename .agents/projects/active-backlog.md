@@ -1,5 +1,16 @@
 # Active Roadmap & Technical Debt
 
+## UI redesign (IN PROGRESS — 2026-12-22)
+Branch `claude/practical-tesla-bvxwr5`, not merged. Reasoning in decisions/log.md, 2026-12-22.
+
+| Task | Area | Status |
+|---|---|---|
+| 1–7 | Theme, header, dashboard, visitor language, landing page, sign-up link | **Done**: vitest, typecheck, lint, build clean; browser-checked against a mocked `/api`, not a live backend |
+| 8 | Profile form, investments, insurance, account, login, password reset, admin | **Open**: needs designs and approval |
+| Review | Hindi, Telugu, Tamil wording; landing headline approval | **Open** |
+
+---
+
 ## Replace Fin v2 with the `finance` app on MongoDB (COMPLETED — 2026-09-21)
 Plan: `docs/superpowers/plans/2026-09-21-replace-project-with-finance-app.md`. Rollback point:
 git tag `pre-finance-swap`.

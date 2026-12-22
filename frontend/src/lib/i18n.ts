@@ -455,7 +455,7 @@ function subscribe(listener: () => void) {
 export function useI18n() {
   const { user, updateSettings } = useAuth();
   const visitor = useSyncExternalStore(subscribe, readVisitorLanguage);
-  const language = user ? user.preferred_language : visitor;
+  const language = user ? (user.preferred_language ?? "en") : visitor;
   const t = (key: string, values: Record<string, string | number> = {}) => {
     const text = translations[language][key] ?? translations.en[key] ?? key;
     return text.replace(/\{(\w+)\}/g, (match, name: string) => String(values[name] ?? match));
