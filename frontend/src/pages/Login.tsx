@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { ArrowRight, HeartHandshake, LockKeyhole, Mail, ShieldCheck } from "lucide-react";
-import { Navigate, useNavigate } from "react-router-dom";
+import { Navigate, useNavigate, useSearchParams } from "react-router-dom";
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
@@ -22,7 +22,8 @@ function errorMessage(error: unknown) {
 export default function Login() {
   const navigate = useNavigate();
   const { user, login, register } = useAuth();
-  const [mode, setMode] = useState<"login" | "signup">("login");
+  const [searchParams] = useSearchParams();
+  const [mode, setMode] = useState<"login" | "signup">(searchParams.get("mode") === "signup" ? "signup" : "login");
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");

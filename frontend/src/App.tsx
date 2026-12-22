@@ -1,5 +1,5 @@
 import { Routes, Route } from "react-router-dom";
-import Home from "@/pages/Home";
+import RootPage from "@/components/RootPage";
 import Dashboard from "@/pages/Dashboard";
 import Insurance from "@/pages/Insurance";
 import Investments from "@/pages/Investments";
@@ -15,8 +15,8 @@ export default function App() {
     <Routes>
       <Route path="/login" element={<Login />} />
       <Route path="/reset-password" element={<ResetPassword />} />
+      <Route path="/" element={<RootPage />} />
       <Route element={<ProtectedRoute />}>
-        <Route path="/" element={<Home />} />
         <Route path="/dashboard" element={<Dashboard />} />
         <Route path="/investments" element={<Investments />} />
         <Route path="/insurance" element={<Insurance />} />
