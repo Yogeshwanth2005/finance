@@ -7,6 +7,7 @@ Branch `claude/practical-tesla-bvxwr5`, not merged. Reasoning in decisions/log.m
 |---|---|---|
 | 1–7 | Theme, header, dashboard, visitor language, landing page, sign-up link | **Done**: vitest, typecheck, lint, build clean; browser-checked against a mocked `/api`, not a live backend |
 | 8 | Profile form, investments, insurance, account, login, password reset, admin | **Open**: needs designs and approval |
+| — | Landing page reveal animations | **Done** (2026-12-22) |
 | Review | Hindi, Telugu, Tamil wording; landing headline approval | **Open** |
 
 ---

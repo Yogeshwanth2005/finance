@@ -132,5 +132,7 @@
 }
 
 [data-testid] { animation: rise-in 420ms ease-out both; }
+/* The landing page times its own reveals (see pages/Landing.tsx). */
+[data-testid="landing-page"], [data-testid="landing-page"] [data-testid] { animation: none; }
 
 input[type="date"]::-webkit-calendar-picker-indicator { opacity: 0.55; }
