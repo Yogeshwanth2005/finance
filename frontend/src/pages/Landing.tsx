@@ -11,7 +11,7 @@ import { SAMPLE_PROFILE_RESPONSE } from "@/lib/sampleData";
 const SIGNUP = "/login?mode=signup";
 const sectionTitle = "text-[32px] font-bold leading-tight tracking-[-0.03em] sm:text-[40px]";
 
-const heroRise = "motion-safe:animate-[rise-in_500ms_ease-out_both]";
+const heroRise = "motion-safe:animate-[hero-rise_800ms_ease-out_both]";
 
 /** Fades a block up the first time it scrolls into view. */
 function Reveal({ children }: { children: ReactNode }) {
@@ -66,8 +66,8 @@ export default function Landing() {
           <div className={heroRise}>
             <h1 className="text-[40px] font-bold leading-[1.1] tracking-[-0.045em] sm:text-[72px]" data-testid="landing-heading">{t("heroTitle")}</h1>
           </div>
-          <p className={`mt-6 max-w-lg text-lg leading-7 text-[#6b6b6b] ${heroRise} [animation-delay:150ms]`}>{t("heroBody")}</p>
-          <div className={`mt-6 flex flex-wrap justify-center gap-3 ${heroRise} [animation-delay:300ms]`}>
+          <p className={`mt-6 max-w-lg text-lg leading-7 text-[#6b6b6b] ${heroRise} [animation-delay:350ms]`}>{t("heroBody")}</p>
+          <div className={`mt-6 flex flex-wrap justify-center gap-3 ${heroRise} [animation-delay:700ms]`}>
             <Link to={SIGNUP} className={pillDark} data-testid="landing-check-score">{t("checkScore")}</Link>
             <a href="#how" className={pillSoft}>{t("howTitle")}</a>
           </div>
